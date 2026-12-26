@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { RegionPageWorkout, RegionPageWorkoutRow } from "./region-pages";
 import {
@@ -316,26 +316,64 @@ describe("dedupeWorkouts by cadence", () => {
     },
   );
 
-  describe("when a copy has an end date", () => {
-    afterEach(() => {
-      vi.useRealTimers();
-    });
+  it.each([
+    ["one ends", "2027-01-01", null, "Every 2 weeks"],
+    ["the newest ends", null, "2027-01-01", "Every 2 weeks"],
+    [
+      "they end on different dates",
+      "2027-01-01",
+      "2027-06-30",
+      "Every 2 weeks",
+    ],
+    ["they share an end date", "2099-12-31", "2099-12-31", null],
+  ])(
+    "combines opposite weeks only while both run: %s",
+    (_name, olderEnd, newestEnd, cadence) => {
+      const result = dedupeWorkouts([
+        row({
+          ...everyOtherWeek,
+          id: 1,
+          startDate: "2026-12-18",
+          endDate: olderEnd,
+        }),
+        row({
+          ...everyOtherWeek,
+          id: 2,
+          startDate: "2026-12-25",
+          endDate: newestEnd,
+        }),
+      ]);
+      expect(result.map((w) => [w.id, w.cadence])).toEqual([["2", cadence]]);
+    },
+  );
 
-    it.each([
-      ["no dates left", "2026-12-29", "Every 2 weeks"],
-      ["one date left", "2027-01-01", null],
-      ["years left", "2099-12-31", null],
-    ])(
-      "counts its weeks only while it has some: %s",
-      (_name, endDate, cadence) => {
-        vi.useFakeTimers({ now: new Date("2026-12-25T12:00:00Z") });
-        const result = dedupeWorkouts([
-          row({ ...everyOtherWeek, id: 1, startDate: "2026-12-18", endDate }),
-          row({ ...everyOtherWeek, id: 2, startDate: "2026-12-25" }),
-        ]);
-        expect(result.map((w) => [w.id, w.cadence])).toEqual([["2", cadence]]);
-      },
+  it("keeps the newest label when a third copy ends on another date", () => {
+    const endDate = "2027-01-31";
+    const result = dedupeWorkouts([
+      row({ ...everyOtherWeek, id: 1, startDate: "2026-12-18" }),
+      row({ ...everyOtherWeek, id: 2, startDate: "2026-12-18", endDate }),
+      row({ ...everyOtherWeek, id: 3, startDate: "2026-12-25", endDate }),
+    ]);
+    expect(result.map((w) => [w.id, w.cadence])).toEqual([
+      ["3", "Every 2 weeks"],
+    ]);
+  });
+
+  it("combines copies that skip more than two years at a time", () => {
+    const copies = Array.from({ length: 25 }, (_, i) =>
+      row({
+        id: i + 1,
+        recurrencePattern: "monthly",
+        recurrenceInterval: 25,
+        indexWithinInterval: 1,
+        startDate: new Date(Date.UTC(2024, 10 + i, 1))
+          .toISOString()
+          .slice(0, 10),
+      }),
     );
+    expect(dedupeWorkouts(copies).map((w) => [w.id, w.cadence])).toEqual([
+      ["25", "Monthly · 1st Friday"],
+    ]);
   });
 
   it("collapses copies that fill every week into the same weekly workout", () => {

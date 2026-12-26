@@ -4,7 +4,6 @@ import type { DayOfWeek, EventCadence } from "@acme/shared/app/enums";
 import {
   formatSeriesCadence,
   seriesRhythm,
-  seriesScheduleDates,
 } from "@acme/shared/app/series-schedule";
 
 /**
@@ -267,21 +266,12 @@ const scheduleKey = (workout: RegionPageWorkout): string =>
     workout.location,
   ]);
 
-/** Whether a series has a date from today (UTC) on, within two years. */
-function hasDatesAhead(row: RegionPageWorkoutRow): boolean {
-  const limit = new Date();
-  limit.setUTCFullYear(limit.getUTCFullYear() + 2);
-  const horizon = limit.toISOString().slice(0, 10);
-  // Every date up to an end date is generated, so a far-off one is cut short.
-  const endDate =
-    row.endDate !== null && row.endDate < horizon ? row.endDate : horizon;
-  return seriesScheduleDates({ ...row, endDate }).length > 0;
-}
-
 /**
  * The cadence of copies of one series that can differ in which weeks or months
  * they fall on. Copies that fill every week or month between them get the label
  * of a series that never skips one; any others keep the newest copy's label.
+ * Copies that end on different dates also keep it, because a combined label could
+ * stop being true when the first of them ended.
  */
 function combinedCadence(
   newest: RegionPageWorkoutRow,
@@ -290,6 +280,7 @@ function combinedCadence(
   const own = formatSeriesCadence(newest);
   const interval = newest.recurrenceInterval ?? 1;
   if (interval < 2 || copies.length < interval) return own;
+  if (copies.some((copy) => copy.endDate !== newest.endDate)) return own;
   // seriesRhythm counts calendar months, but a fifth-weekday series counts only
   // the months that have one, so different beats can be the same dates.
   if (
@@ -299,9 +290,8 @@ function combinedCadence(
     return own;
 
   const beats = new Set(
-    copies
-      .filter(hasDatesAhead)
-      .map((copy) => seriesRhythm({ ...copy, endDate: null })),
+    // seriesRhythm generates every date up to an end date to find the first.
+    copies.map((copy) => seriesRhythm({ ...copy, endDate: null })),
   );
   return beats.size === interval
     ? formatSeriesCadence({ ...newest, recurrenceInterval: 1 })

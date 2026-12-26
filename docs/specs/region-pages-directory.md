@@ -80,9 +80,9 @@ without an import.
   or months THEN the listed cadence is true of them together: two every-2-weeks
   series on opposite weeks show as weekly, and two every-2-months series on
   alternate months show as `Monthly · 1st Monday`. AC-8 then applies again with
-  that cadence. A series with no dates left doesn't count. If some weeks or
-  months are still left out, or the series run on a fifth weekday, the cadence
-  of the one with the higher id shows.
+  that cadence. If the series end on different dates, leave some weeks or months
+  out, or run on a fifth weekday, the cadence of the one with the highest id
+  shows.
 - **AC-9** — GIVEN a workout with start `0530` and end `0615` THEN its time
   renders as `5:30 AM - 6:15 AM`, and workouts are ordered by the next such
   weekday and time. Ordering and day headings ignore cadence, so a monthly
